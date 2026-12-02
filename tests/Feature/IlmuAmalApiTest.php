@@ -6,6 +6,7 @@ use App\Models\Insight;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class IlmuAmalApiTest extends TestCase
@@ -253,5 +254,63 @@ class IlmuAmalApiTest extends TestCase
             ->assertOk();
 
         $this->assertTrue(Hash::check('newpass123', $user->fresh()->password));
+    }
+
+    public function test_ai_assist_note_and_practice_tips_work_with_gemini(): void
+    {
+        config()->set('services.gemini.api_key', 'test-key');
+        config()->set('services.gemini.model', 'gemini-flash-lite-latest');
+
+        $user = User::factory()->create(['role' => User::ROLE_USER]);
+        $token = $user->createToken('mobile')->plainTextToken;
+
+        $insight = Insight::create([
+            'user_id' => $user->id,
+            'title' => 'Menahan Amarah',
+            'content' => 'Ubah posisi dan berwudhu ketika marah.',
+            'status' => Insight::STATUS_BELUM,
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/*' => Http::sequence()
+                ->push([
+                    'candidates' => [[
+                        'content' => ['parts' => [[
+                            'text' => json_encode([
+                                'title' => 'Keutamaan Menjaga Lisan',
+                                'category' => 'Akhlak',
+                                'content' => "Berkata baik atau diam.\n\nLangkah Pengamalan:\n1. Tahan komentar negatif.",
+                            ]),
+                        ]]],
+                    ]],
+                ])
+                ->push([
+                    'candidates' => [[
+                        'content' => ['parts' => [[
+                            'text' => json_encode([
+                                'reflection' => 'Orang kuat adalah yang mampu menahan amarahnya.',
+                                'steps' => [
+                                    'Tarik napas dan baca ta\'awudz saat kesal.',
+                                    'Segera duduk atau berwudhu.',
+                                ],
+                            ]),
+                        ]]],
+                    ]],
+                ]),
+        ]);
+
+        $this->withToken($token)
+            ->postJson('/api/ai/assist-note', [
+                'raw_note' => 'tadi kajian bahas soal menjaga lisan jangan ghibah dan berkata baik atau diam',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Keutamaan Menjaga Lisan')
+            ->assertJsonPath('data.category', 'Akhlak');
+
+        $this->withToken($token)
+            ->postJson("/api/insights/{$insight->id}/ai-tips")
+            ->assertOk()
+            ->assertJsonPath('data.reflection', 'Orang kuat adalah yang mampu menahan amarahnya.')
+            ->assertJsonCount(2, 'data.steps');
     }
 }

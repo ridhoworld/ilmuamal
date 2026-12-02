@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AdminUserController;
+use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\InsightController;
 use App\Http\Controllers\Api\PracticeLogController;
@@ -24,6 +25,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/insights/{insight}/logs', [PracticeLogController::class, 'index']);
     Route::post('/insights/{insight}/logs', [PracticeLogController::class, 'store']);
     Route::delete('/insights/{insight}/logs/{practiceLog}', [PracticeLogController::class, 'destroy']);
+
+    Route::post('/ai/assist-note', [AiController::class, 'assistNote']);
+    Route::post('/insights/{insight}/ai-tips', [AiController::class, 'practiceTips']);
 
     Route::middleware('admin')->prefix('admin')->group(function (): void {
         Route::get('/users', [AdminUserController::class, 'index']);

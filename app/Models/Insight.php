@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Insight extends Model
 {
@@ -27,12 +28,14 @@ class Insight extends Model
         'source',
         'category',
         'status',
+        'is_pinned',
         'practiced_at',
     ];
 
     protected function casts(): array
     {
         return [
+            'is_pinned' => 'boolean',
             'practiced_at' => 'datetime',
         ];
     }
@@ -41,5 +44,9 @@ class Insight extends Model
     {
         return $this->belongsTo(User::class);
     }
-}
 
+    public function practiceLogs(): HasMany
+    {
+        return $this->hasMany(PracticeLog::class);
+    }
+}

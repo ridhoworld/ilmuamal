@@ -187,4 +187,71 @@ class IlmuAmalApiTest extends TestCase
 
         $this->assertDatabaseMissing('users', ['id' => $newUserId]);
     }
+
+    public function test_user_can_toggle_pin_manage_practice_logs_and_change_password(): void
+    {
+        $user = User::factory()->create([
+            'password' => Hash::make('oldpass123'),
+            'role' => User::ROLE_USER,
+        ]);
+        $token = $user->createToken('mobile')->plainTextToken;
+
+        $insight = Insight::create([
+            'user_id' => $user->id,
+            'title' => 'Dzikir Pagi',
+            'content' => 'Dibaca setelah Subuh',
+            'status' => Insight::STATUS_BELUM,
+        ]);
+
+        // Toggle pin on
+        $this->withToken($token)
+            ->patchJson("/api/insights/{$insight->id}/pin")
+            ->assertOk()
+            ->assertJsonPath('data.is_pinned', true);
+
+        // Add practice log -> auto-promotes status from belum to proses
+        $logRes = $this->withToken($token)
+            ->postJson("/api/insights/{$insight->id}/logs", [
+                'practiced_date' => '2026-12-02',
+                'note' => 'Alhamdulillah istiqamah ba\'da Subuh',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.practiced_date', '2026-12-02')
+            ->assertJsonPath('insight.status', 'proses')
+            ->assertJsonPath('insight.practice_logs_count', 1);
+
+        $logId = $logRes->json('data.id');
+
+        // List practice logs
+        $this->withToken($token)
+            ->getJson("/api/insights/{$insight->id}/logs")
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        // Delete practice log
+        $this->withToken($token)
+            ->deleteJson("/api/insights/{$insight->id}/logs/{$logId}")
+            ->assertOk()
+            ->assertJsonPath('insight.practice_logs_count', 0);
+
+        // Change password with wrong current password -> 422
+        $this->withToken($token)
+            ->putJson('/api/me/password', [
+                'current_password' => 'wrongpass',
+                'password' => 'newpass123',
+                'password_confirmation' => 'newpass123',
+            ])
+            ->assertUnprocessable();
+
+        // Change password with valid current password -> 200
+        $this->withToken($token)
+            ->putJson('/api/me/password', [
+                'current_password' => 'oldpass123',
+                'password' => 'newpass123',
+                'password_confirmation' => 'newpass123',
+            ])
+            ->assertOk();
+
+        $this->assertTrue(Hash::check('newpass123', $user->fresh()->password));
+    }
 }

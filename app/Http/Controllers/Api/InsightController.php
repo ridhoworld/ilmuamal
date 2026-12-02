@@ -30,7 +30,11 @@ class InsightController extends Controller
             Insight::STATUS_SUDAH => (int) ($countsRaw[Insight::STATUS_SUDAH] ?? 0),
         ];
 
-        $query = $user->insights()->latest('created_at')->latest('id');
+        $query = $user->insights()
+            ->withCount('practiceLogs')
+            ->orderByDesc('is_pinned')
+            ->latest('created_at')
+            ->latest('id');
 
         if ($status && in_array($status, Insight::STATUSES, true)) {
             $query->where('status', $status);
@@ -71,12 +75,13 @@ class InsightController extends Controller
             'source' => isset($validated['source']) && trim($validated['source']) !== '' ? trim($validated['source']) : null,
             'category' => isset($validated['category']) && trim($validated['category']) !== '' ? trim($validated['category']) : null,
             'status' => Insight::STATUS_BELUM,
+            'is_pinned' => false,
             'practiced_at' => null,
         ]);
 
         return response()->json([
             'message' => 'Insight berhasil ditambahkan.',
-            'data' => $insight->fresh(),
+            'data' => $insight->fresh()->loadCount('practiceLogs'),
         ], 201);
     }
 
@@ -85,7 +90,7 @@ class InsightController extends Controller
         $this->ensureOwner($request, $insight);
 
         return response()->json([
-            'data' => $insight,
+            'data' => $insight->loadCount('practiceLogs'),
         ]);
     }
 
@@ -115,7 +120,7 @@ class InsightController extends Controller
 
         return response()->json([
             'message' => 'Insight berhasil diperbarui.',
-            'data' => $insight->fresh(),
+            'data' => $insight->fresh()->loadCount('practiceLogs'),
         ]);
     }
 
@@ -140,7 +145,23 @@ class InsightController extends Controller
 
         return response()->json([
             'message' => 'Status pengamalan berhasil diperbarui.',
-            'data' => $insight->fresh(),
+            'data' => $insight->fresh()->loadCount('practiceLogs'),
+        ]);
+    }
+
+    public function togglePin(Request $request, Insight $insight): JsonResponse
+    {
+        $this->ensureOwner($request, $insight);
+
+        $insight->update([
+            'is_pinned' => ! $insight->is_pinned,
+        ]);
+
+        return response()->json([
+            'message' => $insight->is_pinned
+                ? 'Insight disematkan ke atas.'
+                : 'Sematkan insight dilepas.',
+            'data' => $insight->fresh()->loadCount('practiceLogs'),
         ]);
     }
 
@@ -162,4 +183,3 @@ class InsightController extends Controller
         }
     }
 }
-

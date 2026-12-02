@@ -3,12 +3,14 @@
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\InsightController;
+use App\Http\Controllers\Api\PracticeLogController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
+    Route::put('/me/password', [AuthController::class, 'changePassword']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/insights', [InsightController::class, 'index']);
@@ -16,7 +18,12 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/insights/{insight}', [InsightController::class, 'show']);
     Route::put('/insights/{insight}', [InsightController::class, 'update']);
     Route::patch('/insights/{insight}/status', [InsightController::class, 'updateStatus']);
+    Route::patch('/insights/{insight}/pin', [InsightController::class, 'togglePin']);
     Route::delete('/insights/{insight}', [InsightController::class, 'destroy']);
+
+    Route::get('/insights/{insight}/logs', [PracticeLogController::class, 'index']);
+    Route::post('/insights/{insight}/logs', [PracticeLogController::class, 'store']);
+    Route::delete('/insights/{insight}/logs/{practiceLog}', [PracticeLogController::class, 'destroy']);
 
     Route::middleware('admin')->prefix('admin')->group(function (): void {
         Route::get('/users', [AdminUserController::class, 'index']);

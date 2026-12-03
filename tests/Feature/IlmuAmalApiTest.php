@@ -313,4 +313,57 @@ class IlmuAmalApiTest extends TestCase
             ->assertJsonPath('data.reflection', 'Orang kuat adalah yang mampu menahan amarahnya.')
             ->assertJsonCount(2, 'data.steps');
     }
+
+    public function test_only_admin_can_manage_categories_and_rename_syncs_insights(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $user = User::factory()->create(['role' => User::ROLE_USER]);
+
+        $adminToken = $admin->createToken('admin')->plainTextToken;
+        $userToken = $user->createToken('user')->plainTextToken;
+
+        // Regular user can list default seeded categories
+        $this->withToken($userToken)
+            ->getJson('/api/categories')
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Akhlak']);
+
+        // Regular user forbidden from creating category
+        $this->withToken($userToken)
+            ->postJson('/api/admin/categories', ['name' => 'Fiqih'])
+            ->assertForbidden();
+
+        auth()->forgetGuards();
+
+        // Admin creates a new category
+        $created = $this->withToken($adminToken)
+            ->postJson('/api/admin/categories', ['name' => 'Fiqih'])
+            ->assertCreated()
+            ->assertJsonPath('data.name', 'Fiqih');
+
+        $categoryId = $created->json('data.id');
+
+        $insight = Insight::create([
+            'user_id' => $user->id,
+            'title' => 'Bab Thaharah',
+            'content' => 'Penjelasan wudhu.',
+            'category' => 'Fiqih',
+            'status' => Insight::STATUS_BELUM,
+        ]);
+
+        // Admin renames category -> existing insights using old name are synced
+        $this->withToken($adminToken)
+            ->putJson("/api/admin/categories/{$categoryId}", ['name' => 'Fiqih Ibadah'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Fiqih Ibadah');
+
+        $this->assertEquals('Fiqih Ibadah', $insight->fresh()->category);
+
+        // Admin deletes category
+        $this->withToken($adminToken)
+            ->deleteJson("/api/admin/categories/{$categoryId}")
+            ->assertOk();
+
+        $this->assertDatabaseMissing('categories', ['id' => $categoryId]);
+    }
 }

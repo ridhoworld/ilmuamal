@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\Insight;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -23,6 +24,10 @@ class GeminiService
     public function assistNote(string $rawNote, ?string $source = null): array
     {
         $sourceContext = $source ? "Sumber kajian/buku: {$source}\n" : '';
+        $categoryList = Category::query()->orderBy('name')->pluck('name')->all();
+        $categoryHint = ! empty($categoryList)
+            ? implode(', ', $categoryList)
+            : "Akhlak, Ibadah, Muamalah, Aqidah, Al-Qur'an, Sirah";
 
         $prompt = <<<PROMPT
 Anda adalah asisten catatan keilmuan Islam untuk aplikasi "Ilmu&Amal".
@@ -34,7 +39,7 @@ Tugas Anda: rapikan catatan kajian/bacaan mentah berikut menjadi catatan yang ri
 Kembalikan HANYA JSON valid dengan struktur persis seperti ini:
 {
   "title": "Judul singkat dan jelas (maksimal 80 karakter)",
-  "category": "Salah satu dari: Akhlak, Ibadah, Muamalah, Aqidah, Al-Qur'an, Sirah (atau 1 kata kategori singkat yang paling cocok)",
+  "category": "Pilih salah satu yang paling cocok dari: {$categoryHint} (atau 1 kata kategori singkat jika tidak ada yang cocok)",
   "content": "Ringkasan inti ilmu yang rapi (1-2 paragraf singkat), diikuti bagian 'Langkah Pengamalan:' berisi 3 poin praktis bernomor."
 }
 PROMPT;
